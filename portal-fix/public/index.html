@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Portal — File Host</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+/* ═══════════════════════════════════════════
+   RESET & BASE
+═══════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --void:   #04040a;
+  --deep:   #070712;
+  --panel:  rgba(255,255,255,0.03);
+  --rim:    rgba(255,255,255,0.07);
+  --rim-hi: rgba(138,101,255,0.6);
+  --violet: #8a65ff;
+  --indigo: #5b8aff;
+  --cyan:   #38f0e8;
+  --white:  #edeaf8;
+  --muted:  rgba(237,234,248,0.35);
+  --danger: #ff5b72;
+  --success:#38f0a0;
+  --r:      10px;
+}
+html,body{height:100%;background:var(--void);color:var(--white);font-family:'DM Mono',monospace;overflow-x:hidden}
+
+/* ═══════════════════════════════════════════
+   STARFIELD CANVAS
+═══════════════════════════════════════════ */
+#stars{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+/* ═══════════════════════════════════════════
+   LAYOUT
+═══════════════════════════════════════════ */
+.app{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:0 20px 80px}
+
+/* ═══════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════ */
+header{width:100%;max-width:820px;display:flex;justify-content:space-between;align-items:center;padding:32px 0 0}
+.wordmark{font-family:'Syne',sans-serif;font-size:22px;font-weight:800;letter-spacing:-0.5px;background:linear-gradient(135deg,var(--violet),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.wordmark span{opacity:.5}
+.admin-toggle{background:var(--panel);border:1px solid var(--rim);color:var(--muted);font-family:'DM Mono',monospace;font-size:12px;padding:7px 14px;cursor:pointer;border-radius:6px;transition:all .2s;letter-spacing:.05em}
+.admin-toggle:hover,.admin-toggle.active{border-color:var(--rim-hi);color:var(--violet)}
+
+/* ═══════════════════════════════════════════
+   ADMIN KEY BAR  (slide down)
+═══════════════════════════════════════════ */
+.admin-bar{
+  width:100%;max-width:820px;
+  overflow:hidden;max-height:0;opacity:0;
+  transition:max-height .35s ease,opacity .25s ease,margin .35s ease;
+  margin-top:0;
+}
+.admin-bar.open{max-height:80px;opacity:1;margin-top:16px}
+.admin-bar-inner{
+  display:flex;align-items:center;gap:10px;
+  background:var(--panel);border:1px solid var(--rim);
+  border-radius:var(--r);padding:12px 16px;
+}
+.admin-bar-inner label{color:var(--muted);font-size:11px;letter-spacing:.08em;white-space:nowrap;text-transform:uppercase}
+.admin-bar-inner input{
+  flex:1;background:transparent;border:none;outline:none;
+  color:var(--violet);font-family:'DM Mono',monospace;font-size:13px;
+}
+.key-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:background .3s}
+.key-dot.set{background:var(--success);box-shadow:0 0 8px var(--success)}
+
+/* ═══════════════════════════════════════════
+   PORTAL SECTION
+═══════════════════════════════════════════ */
+.portal-section{
+  width:100%;max-width:820px;
+  margin-top:60px;
+  display:flex;flex-direction:column;align-items:center;
+  gap:0;
+}
+
+/* glow ring / portal orb */
+.portal-wrap{position:relative;width:260px;height:260px;cursor:pointer;flex-shrink:0}
+.portal-ring{
+  position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(
+    from 0deg,
+    transparent 0%,
+    var(--violet) 15%,
+    var(--indigo) 30%,
+    var(--cyan) 45%,
+    transparent 55%,
+    var(--violet) 70%,
+    var(--cyan) 85%,
+    transparent 100%
+  );
+  animation:spin 4s linear infinite;
+  mask:radial-gradient(farthest-side,transparent calc(100% - 3px),black calc(100% - 3px));
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),black calc(100% - 3px));
+  transition:opacity .3s;
+}
+.portal-ring.fast{animation-duration:1.2s}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.portal-inner{
+  position:absolute;inset:10px;border-radius:50%;
+  background:radial-gradient(ellipse at 40% 35%,rgba(138,101,255,.18) 0%,rgba(56,240,232,.08) 40%,rgba(4,4,10,.95) 70%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  border:1px solid rgba(138,101,255,.15);
+  transition:all .3s;overflow:hidden;
+}
+
+/* pulse glow behind portal */
+.portal-glow{
+  position:absolute;inset:-30px;border-radius:50%;
+  background:radial-gradient(ellipse,rgba(138,101,255,.25) 0%,transparent 65%);
+  animation:breathe 3s ease-in-out infinite;
+  pointer-events:none;
+}
+@keyframes breathe{0%,100%{opacity:.5;transform:scale(.95)}50%{opacity:1;transform:scale(1.05)}}
+
+.portal-icon{font-size:36px;transition:transform .3s;user-select:none}
+.portal-label{font-family:'Syne',sans-serif;font-weight:700;font-size:13px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;transition:color .3s}
+.portal-sub{font-size:11px;color:rgba(237,234,248,.2);letter-spacing:.05em}
+
+.portal-wrap:hover .portal-inner,
+.portal-wrap.drag-over .portal-inner{
+  border-color:rgba(138,101,255,.5);
+  background:radial-gradient(ellipse at 40% 35%,rgba(138,101,255,.28) 0%,rgba(56,240,232,.12) 40%,rgba(4,4,10,.88) 70%);
+}
+.portal-wrap.drag-over .portal-ring{animation-duration:.8s;opacity:1}
+.portal-wrap.drag-over .portal-icon{transform:scale(1.2)}
+.portal-wrap.drag-over .portal-label{color:var(--violet)}
+.portal-wrap:hover .portal-icon{transform:scale(1.08)}
+
+#file-input{display:none}
+
+/* ═══════════════════════════════════════════
+   QUEUE PILLS  (files staged below portal)
+═══════════════════════════════════════════ */
+.queue-list{width:100%;max-width:500px;display:flex;flex-direction:column;gap:6px;margin-top:28px}
+.q-item{
+  display:flex;align-items:center;gap:10px;
+  background:var(--panel);border:1px solid var(--rim);
+  border-radius:8px;padding:9px 14px;
+  animation:fadeSlide .18s ease both;
+}
+@keyframes fadeSlide{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.q-name{flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q-size{color:var(--muted);font-size:11px;flex-shrink:0}
+.q-rm{color:var(--danger);cursor:pointer;font-size:15px;opacity:.6;transition:opacity .15s;flex-shrink:0}
+.q-rm:hover{opacity:1}
+
+/* ═══════════════════════════════════════════
+   UPLOAD BUTTON
+═══════════════════════════════════════════ */
+#upload-btn{
+  display:none;
+  margin-top:20px;
+  padding:13px 40px;
+  background:linear-gradient(135deg,var(--violet),var(--indigo));
+  border:none;border-radius:100px;
+  color:#fff;font-family:'Syne',sans-serif;font-size:15px;font-weight:700;
+  letter-spacing:.05em;cursor:pointer;
+  box-shadow:0 0 30px rgba(138,101,255,.35);
+  transition:all .2s;
+}
+#upload-btn:hover{box-shadow:0 0 45px rgba(138,101,255,.55);transform:scale(1.03)}
+#upload-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+
+/* ═══════════════════════════════════════════
+   PROGRESS BAR
+═══════════════════════════════════════════ */
+.progress-wrap{
+  width:100%;max-width:500px;margin-top:18px;display:none;
+}
+.progress-label{font-size:11px;color:var(--muted);letter-spacing:.06em;margin-bottom:7px;text-transform:uppercase}
+.progress-track{height:3px;background:rgba(255,255,255,.05);border-radius:2px;overflow:hidden}
+.progress-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--violet),var(--cyan));border-radius:2px;transition:width .3s;box-shadow:0 0 8px var(--violet)}
+
+/* ═══════════════════════════════════════════
+   SUCCESS CARD  (shown after upload)
+═══════════════════════════════════════════ */
+.success-card{
+  display:none;
+  width:100%;max-width:500px;margin-top:24px;
+  background:var(--panel);border:1px solid rgba(56,240,160,.25);
+  border-radius:var(--r);padding:20px;
+  animation:fadeSlide .25s ease;
+}
+.success-card h3{font-family:'Syne',sans-serif;font-size:15px;font-weight:700;color:var(--success);margin-bottom:14px;letter-spacing:.04em}
+.info-row{margin-bottom:10px}
+.info-label{font-size:10px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+.info-value{
+  display:flex;align-items:center;gap:8px;
+  background:rgba(0,0,0,.25);border:1px solid var(--rim);border-radius:6px;
+  padding:8px 12px;font-size:12px;color:var(--white);word-break:break-all;
+}
+.info-value code{flex:1;color:var(--cyan)}
+.copy-mini{background:transparent;border:1px solid var(--rim);border-radius:4px;color:var(--muted);font-family:'DM Mono',monospace;font-size:10px;padding:3px 8px;cursor:pointer;transition:all .15s;white-space:nowrap;flex-shrink:0}
+.copy-mini:hover{border-color:var(--cyan);color:var(--cyan)}
+.success-note{font-size:11px;color:var(--muted);margin-top:12px;line-height:1.6}
+.upload-more{
+  margin-top:14px;
+  background:transparent;border:1px solid var(--rim);border-radius:6px;
+  color:var(--muted);font-family:'DM Mono',monospace;font-size:12px;
+  padding:8px 16px;cursor:pointer;transition:all .2s;width:100%;
+}
+.upload-more:hover{border-color:var(--violet);color:var(--violet)}
+
+/* ═══════════════════════════════════════════
+   HOSTED FILES TABLE
+═══════════════════════════════════════════ */
+.files-section{
+  width:100%;max-width:820px;margin-top:72px;
+}
+.section-head{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:18px;
+}
+.section-title{font-family:'Syne',sans-serif;font-size:18px;font-weight:800;letter-spacing:-.02em}
+.section-title span{background:linear-gradient(135deg,var(--violet),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.refresh-btn{background:transparent;border:1px solid var(--rim);border-radius:6px;color:var(--muted);font-family:'DM Mono',monospace;font-size:11px;padding:6px 12px;cursor:pointer;transition:all .15s}
+.refresh-btn:hover{border-color:var(--violet);color:var(--violet)}
+
+.file-grid{display:flex;flex-direction:column;gap:8px}
+.file-card{
+  display:grid;grid-template-columns:auto 1fr auto;
+  align-items:center;gap:0;
+  background:var(--panel);border:1px solid var(--rim);border-radius:var(--r);
+  overflow:hidden;transition:border-color .2s;
+}
+.file-card:hover{border-color:rgba(138,101,255,.3)}
+
+.file-icon-wrap{
+  padding:16px 18px;font-size:22px;
+  border-right:1px solid var(--rim);
+  background:rgba(0,0,0,.15);
+  display:flex;align-items:center;justify-content:center;
+}
+
+.file-meta{padding:14px 18px;min-width:0}
+.file-name{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px}
+.file-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{font-size:10px;padding:2px 8px;border-radius:100px;border:1px solid var(--rim);color:var(--muted);letter-spacing:.05em}
+.chip.key-chip{border-color:rgba(138,101,255,.3);color:var(--violet);cursor:pointer;transition:all .15s}
+.chip.key-chip:hover{background:rgba(138,101,255,.1);border-color:var(--violet)}
+.chip.url-chip{border-color:rgba(56,240,232,.25);color:var(--cyan);cursor:pointer;transition:all .15s}
+.chip.url-chip:hover{background:rgba(56,240,232,.1)}
+.chip.size-chip{color:var(--muted)}
+
+.file-actions{padding:14px 18px;display:flex;gap:8px}
+.act-btn{
+  background:transparent;border:1px solid var(--rim);border-radius:6px;
+  color:var(--muted);font-family:'DM Mono',monospace;font-size:11px;
+  padding:6px 12px;cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.act-btn:hover{border-color:var(--indigo);color:var(--indigo)}
+.act-btn.del{border-color:rgba(255,91,114,.2);color:rgba(255,91,114,.6)}
+.act-btn.del:hover{border-color:var(--danger);color:var(--danger)}
+
+.empty-state{
+  text-align:center;padding:60px 20px;border:1px dashed var(--rim);border-radius:var(--r);
+  color:var(--muted);font-size:13px;line-height:2;
+}
+.empty-state .big{font-size:40px;display:block;margin-bottom:8px}
+
+.locked-state{
+  text-align:center;padding:40px 20px;border:1px solid var(--rim);border-radius:var(--r);
+  color:var(--muted);font-size:13px;line-height:2;
+}
+
+/* ═══════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════ */
+#toast{
+  position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(12px);
+  background:rgba(10,10,20,.92);border:1px solid var(--rim);border-radius:100px;
+  padding:10px 22px;font-size:13px;letter-spacing:.03em;
+  z-index:9999;opacity:0;pointer-events:none;
+  transition:all .22s;white-space:nowrap;backdrop-filter:blur(8px);
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.ok{border-color:rgba(56,240,160,.4);color:var(--success)}
+#toast.err{border-color:rgba(255,91,114,.4);color:var(--danger)}
+#toast.info{border-color:rgba(138,101,255,.4);color:var(--violet)}
+
+/* ═══════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════ */
+@media(max-width:600px){
+  .file-card{grid-template-columns:1fr auto}
+  .file-icon-wrap{display:none}
+  .file-chips{flex-direction:column;align-items:flex-start}
+}
+</style>
+</head>
+<body>
+
+<canvas id="stars"></canvas>
+
+<div class="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="wordmark">portal<span>.host</span></div>
+    <button class="admin-toggle" id="admin-toggle" onclick="toggleAdmin()">⚿ Admin</button>
+  </header>
+
+  <!-- ADMIN BAR -->
+  <div class="admin-bar" id="admin-bar">
+    <div class="admin-bar-inner">
+      <div class="key-dot" id="key-dot"></div>
+      <label>Admin Key</label>
+      <input type="password" id="admin-key-input" placeholder="enter your ADMIN_KEY…" oninput="onKeyInput()"/>
+    </div>
+  </div>
+
+  <!-- PORTAL UPLOAD -->
+  <div class="portal-section">
+    <div class="portal-wrap" id="portal" onclick="document.getElementById('file-input').click()">
+      <div class="portal-glow"></div>
+      <div class="portal-ring" id="portal-ring"></div>
+      <div class="portal-inner">
+        <span class="portal-icon" id="portal-icon">⬡</span>
+        <span class="portal-label" id="portal-label">Drop files here</span>
+        <span class="portal-sub">or click to browse</span>
+      </div>
+    </div>
+    <input type="file" id="file-input" multiple/>
+
+    <div class="queue-list" id="queue"></div>
+    <button id="upload-btn" onclick="startUpload()">Send through portal</button>
+
+    <div class="progress-wrap" id="progress-wrap">
+      <div class="progress-label" id="progress-label">Uploading…</div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+
+    <!-- SUCCESS CARD -->
+    <div class="success-card" id="success-card">
+      <h3>✦ File sent through the portal</h3>
+      <div class="info-row">
+        <div class="info-label">Download URL</div>
+        <div class="info-value">
+          <code id="s-url"></code>
+          <button class="copy-mini" onclick="copyField('s-url')">COPY</button>
+        </div>
+      </div>
+      <div class="info-row">
+        <div class="info-label">API Key (required to download)</div>
+        <div class="info-value">
+          <code id="s-key"></code>
+          <button class="copy-mini" onclick="copyField('s-key')">COPY</button>
+        </div>
+      </div>
+      <div class="info-row">
+        <div class="info-label">Minecraft Mod URL (paste in ApiDownloadManager.java)</div>
+        <div class="info-value">
+          <code id="s-mod"></code>
+          <button class="copy-mini" onclick="copyField('s-mod')">COPY</button>
+        </div>
+      </div>
+      <p class="success-note">
+        Anyone with the API key can download this file.<br/>
+        Keep it secret — it's the only authentication for this file.
+      </p>
+      <button class="upload-more" onclick="resetUpload()">↑ Upload another file</button>
+    </div>
+  </div>
+
+  <!-- HOSTED FILES -->
+  <div class="files-section" id="files-section">
+    <div class="section-head">
+      <div class="section-title"><span>Hosted files</span></div>
+      <button class="refresh-btn" onclick="loadFiles()">↻ Refresh</button>
+    </div>
+    <div class="file-grid" id="file-grid">
+      <div class="locked-state">🔐 Enter your admin key above to view hosted files.</div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import { upload } from 'https://esm.sh/@vercel/blob/client';
+/* ─── Starfield ─────────────────────────────────────────────────────── */
+(function(){
+  const c  = document.getElementById('stars');
+  const ctx = c.getContext('2d');
+  let W, H, stars = [];
+  function resize(){ W=c.width=window.innerWidth; H=c.height=window.innerHeight; }
+  function mkStars(){
+    stars=[];
+    for(let i=0;i<220;i++) stars.push({
+      x:Math.random()*W, y:Math.random()*H,
+      r:Math.random()*.9+.1, o:Math.random()*.6+.1,
+      sp:Math.random()*.004+.001
+    });
+  }
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    for(const s of stars){
+      s.o += s.sp; if(s.o>0.8||s.o<0.05) s.sp*=-1;
+      ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      ctx.fillStyle=`rgba(200,190,255,${s.o})`; ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  window.addEventListener('resize',()=>{ resize(); mkStars(); });
+  resize(); mkStars(); draw();
+})();
+
+/* ─── State ─────────────────────────────────────────────────────────── */
+let pendingFiles = [];
+let adminKey = '';
+
+/* ─── Admin panel ───────────────────────────────────────────────────── */
+function toggleAdmin(){
+  const bar = document.getElementById('admin-bar');
+  const btn = document.getElementById('admin-toggle');
+  bar.classList.toggle('open');
+  btn.classList.toggle('active');
+  if(bar.classList.contains('open')) setTimeout(()=>document.getElementById('admin-key-input').focus(),350);
+}
+function onKeyInput(){
+  adminKey = document.getElementById('admin-key-input').value;
+  document.getElementById('key-dot').classList.toggle('set', adminKey.length > 0);
+  if(adminKey.length > 3) loadFiles();
+}
+
+/* ─── Drag & drop ───────────────────────────────────────────────────── */
+const portal = document.getElementById('portal');
+const ring   = document.getElementById('portal-ring');
+const fi     = document.getElementById('file-input');
+
+fi.addEventListener('change', ()=>{ addFiles([...fi.files]); fi.value=''; });
+
+document.addEventListener('dragover',  e=>{ e.preventDefault(); portal.classList.add('drag-over'); ring.classList.add('fast'); });
+document.addEventListener('dragleave', e=>{ if(!e.relatedTarget||!document.body.contains(e.relatedTarget)){ portal.classList.remove('drag-over'); ring.classList.remove('fast'); }});
+document.addEventListener('drop', e=>{
+  e.preventDefault();
+  portal.classList.remove('drag-over');
+  ring.classList.remove('fast');
+  addFiles([...e.dataTransfer.files]);
+});
+
+function addFiles(newFiles){
+  for(const f of newFiles){
+    if(!pendingFiles.find(p=>p.name===f.name&&p.size===f.size)) pendingFiles.push(f);
+  }
+  renderQueue();
+}
+
+function renderQueue(){
+  const q   = document.getElementById('queue');
+  const btn = document.getElementById('upload-btn');
+  q.innerHTML='';
+  for(let i=0;i<pendingFiles.length;i++){
+    const f = pendingFiles[i];
+    const d = document.createElement('div');
+    d.className='q-item';
+    d.innerHTML=`<span class="q-name">${fileEmoji(f.name)} ${esc(f.name)}</span><span class="q-size">${fmtSize(f.size)}</span><span class="q-rm" data-i="${i}">✕</span>`;
+    q.appendChild(d);
+  }
+  q.querySelectorAll('.q-rm').forEach(el=>el.addEventListener('click',()=>{ pendingFiles.splice(+el.dataset.i,1); renderQueue(); }));
+  btn.style.display = pendingFiles.length ? 'block' : 'none';
+}
+
+/* ─── Upload ────────────────────────────────────────────────────────── */
+async function startUpload(){
+  if(!pendingFiles.length) return;
+  const btn  = document.getElementById('upload-btn');
+  const pw   = document.getElementById('progress-wrap');
+  const fill = document.getElementById('progress-fill');
+  const lbl  = document.getElementById('progress-label');
+  const icon = document.getElementById('portal-icon');
+  const plbl = document.getElementById('portal-label');
+
+  btn.disabled=true;
+  pw.style.display='block';
+  fill.style.width='0%';
+  ring.classList.add('fast');
+  icon.textContent='⟳';
+  plbl.textContent='Uploading…';
+
+  let lastEntry = null;
+
+  for(let i=0;i<pendingFiles.length;i++){
+    const f = pendingFiles[i];
+    lbl.textContent=`Uploading ${i+1}/${pendingFiles.length}: ${f.name}`;
+
+    try{
+      // Step 1: upload file directly to Vercel Blob (bypasses 4.5MB function limit)
+      const blob = await upload(`files/${f.name}`, f, {
+        access: 'public',
+        handleUploadUrl: '/api/token',
+        clientPayload: JSON.stringify({ adminKey }),
+        onUploadProgress: (e) => {
+          const base = (i / pendingFiles.length) * 100;
+          const chunk = (1 / pendingFiles.length) * 100;
+          fill.style.width = (base + chunk * (e.percentage / 100)) + '%';
+        },
+        headers: adminKey ? { 'x-admin-key': adminKey } : {},
+      });
+
+      // Step 2: register the blob in the manifest
+      const regRes = await fetch('/api/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(adminKey ? { 'x-admin-key': adminKey } : {}),
+        },
+        body: JSON.stringify({ filename: f.name, size: f.size, blobUrl: blob.url }),
+      });
+      const data = await regRes.json();
+      if(!regRes.ok) throw new Error(data.error || regRes.statusText);
+      lastEntry = data.entry;
+    } catch(err){
+      toast('Upload failed: '+err.message,'err');
+      btn.disabled=false; pw.style.display='none';
+      ring.classList.remove('fast');
+      icon.textContent='⬡'; plbl.textContent='Drop files here';
+      return;
+    }
+    fill.style.width=((i+1)/pendingFiles.length*100)+'%';
+  }
+
+  // Done
+  lbl.textContent='Done ✓';
+  ring.classList.remove('fast');
+  icon.textContent='✦'; plbl.textContent='Sent!';
+
+  pendingFiles=[];
+  renderQueue();
+  pw.style.display='none';
+  btn.disabled=false;
+  btn.style.display='none';
+
+  if(lastEntry) showSuccessCard(lastEntry);
+  setTimeout(loadFiles, 600);
+}
+
+function showSuccessCard(entry){
+  const card   = document.getElementById('success-card');
+  const base   = location.origin;
+  const dlUrl  = `${base}/api/download?key=${entry.apiKey}`;
+  const modUrl = `${base}/api/download?key=${entry.apiKey}`;  // same; mod uses GET with key
+
+  document.getElementById('s-url').textContent = dlUrl;
+  document.getElementById('s-key').textContent = entry.apiKey;
+  document.getElementById('s-mod').textContent = modUrl;
+  card.style.display='block';
+}
+
+function resetUpload(){
+  document.getElementById('success-card').style.display='none';
+  document.getElementById('portal-icon').textContent='⬡';
+  document.getElementById('portal-label').textContent='Drop files here';
+}
+
+/* ─── File listing ──────────────────────────────────────────────────── */
+async function loadFiles(){
+  const grid = document.getElementById('file-grid');
+  if(!adminKey){
+    grid.innerHTML='<div class="locked-state">🔐 Enter your admin key above to view hosted files.</div>';
+    return;
+  }
+  grid.innerHTML='<div class="locked-state" style="opacity:.5">Loading…</div>';
+  try{
+    const res  = await fetch('/api/manifest',{headers:{'x-admin-key':adminKey}});
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.error);
+    renderFiles(data);
+  } catch(err){
+    grid.innerHTML=`<div class="locked-state">⚠ ${esc(err.message)}</div>`;
+  }
+}
+
+function renderFiles(files){
+  const grid = document.getElementById('file-grid');
+  if(!files.length){
+    grid.innerHTML='<div class="empty-state"><span class="big">⬡</span>No files hosted yet.<br/>Drop something through the portal above.</div>';
+    return;
+  }
+  grid.innerHTML='';
+  for(const f of files){
+    const base   = location.origin;
+    const dlUrl  = `${base}/api/download?key=${f.apiKey}`;
+    const card   = document.createElement('div');
+    card.className='file-card';
+    card.innerHTML=`
+      <div class="file-icon-wrap">${fileEmoji(f.filename)}</div>
+      <div class="file-meta">
+        <div class="file-name">${esc(f.filename)}</div>
+        <div class="file-chips">
+          <span class="chip size-chip">${fmtSize(f.size)}</span>
+          <span class="chip">${new Date(f.uploadedAt).toLocaleDateString()}</span>
+          <span class="chip key-chip" title="Click to copy API key" data-val="${esc(f.apiKey)}" onclick="copyVal(this)">🔑 ${esc(f.apiKey.slice(0,18))}…</span>
+          <span class="chip url-chip" title="Click to copy download URL" data-val="${esc(dlUrl)}" onclick="copyVal(this)">⬇ download url</span>
+        </div>
+      </div>
+      <div class="file-actions">
+        <button class="act-btn" onclick="copyVal2('${esc(dlUrl)}','URL copied!')">Copy URL</button>
+        <button class="act-btn del" onclick="deleteFile('${esc(f.apiKey)}','${esc(f.filename)}')">Delete</button>
+      </div>
+    `;
+    grid.appendChild(card);
+  }
+}
+
+async function deleteFile(key, name){
+  if(!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+  try{
+    const res  = await fetch(`/api/delete?key=${encodeURIComponent(key)}`,{method:'DELETE',headers:{'x-admin-key':adminKey}});
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.error);
+    toast('Deleted '+name,'ok');
+    loadFiles();
+  } catch(err){ toast('Delete failed: '+err.message,'err'); }
+}
+
+/* ─── Helpers ───────────────────────────────────────────────────────── */
+function copyField(id){
+  const val = document.getElementById(id).textContent;
+  navigator.clipboard.writeText(val);
+  toast('Copied!','info');
+}
+function copyVal(el){
+  navigator.clipboard.writeText(el.dataset.val);
+  toast('Copied!','info');
+}
+function copyVal2(val,msg){
+  navigator.clipboard.writeText(val);
+  toast(msg||'Copied!','info');
+}
+
+let toastT;
+function toast(msg, type='ok'){
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className='show '+type;
+  clearTimeout(toastT);
+  toastT = setTimeout(()=>el.className='', 3200);
+}
+
+function fmtSize(b){
+  if(b<1024) return b+'B';
+  if(b<1048576) return (b/1024).toFixed(1)+'KB';
+  return (b/1048576).toFixed(2)+'MB';
+}
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function fileEmoji(name){
+  const ext = (name||'').split('.').pop().toLowerCase();
+  const map = {zip:'📦',jar:'☕',json:'📋',png:'🖼',jpg:'🖼',jpeg:'🖼',gif:'🎞',mp4:'🎬',mp3:'🎵',txt:'📄',yml:'⚙️',yaml:'⚙️',toml:'⚙️',cfg:'⚙️',log:'📜',sh:'⚡',js:'📜',ts:'📜',py:'🐍'};
+  return map[ext]||'📁';
+}
+</script>
+</body>
+</html>
